@@ -1148,6 +1148,9 @@
 
                 for (var cat in statsPorCat) {
                     var data = statsPorCat[cat];
+                    var ganEfcCat = data.ventaEfectivo - data.costoEfectivo;
+                    var ganTrfCat = data.ventaTransferencia - data.costoTransferencia;
+
                     contenedorCat.innerHTML += 
                         '<div class="fondo-box cat-card">' +
                             '<div class="cat-nombre">' + (nombresBonitos[cat] || cat) + '</div>' +
@@ -1161,7 +1164,11 @@
                                     '<div style="color: #0369a1;">💵 En Efectivo: <b>$' + formatCOP(data.costoEfectivo) + '</b></div>' +
                                     '<div style="color: #6b21a8;">📱 En Transferencia: <b>$' + formatCOP(data.costoTransferencia) + '</b></div>' +
                                 '</div>' +
-                                '<div style="color: #047857; margin-top: 0.4rem;">Ganancia: <b>$' + formatCOP(data.ganancia) + '</b></div>' +
+                                '<div style="color: #047857; margin-top: 0.4rem;">Ganancia Total: <b>$' + formatCOP(data.ganancia) + '</b></div>' +
+                                '<div class="desglose-costo-box">' +
+                                    '<div style="color: #0369a1;">💵 Ganancia Efc: <b>$' + formatCOP(ganEfcCat) + '</b></div>' +
+                                    '<div style="color: #6b21a8;">📱 Ganancia Trf: <b>$' + formatCOP(ganTrfCat) + '</b></div>' +
+                                '</div>' +
                             '</div>' +
                         '</div>';
                 }
@@ -1299,15 +1306,13 @@
 
             if(document.getElementById('valSandwich')) document.getElementById('valSandwich').innerText = formatCOP(totalSandwich);
 
-            // REGLA CORREGIDA EN VIVO: EL LOCAL SE CUBRE EXCLUSIVAMENTE CON EFECTIVO DURANTE EL DÍA
             var META_DIARIA = 40000;
             var ganEfcPos = Math.max(0, gananciaEfectivo);
             var cubiertoEfectivo = Math.min(ganEfcPos, META_DIARIA);
-            var cubiertoTransferencia = 0; // Las transferencias NUNCA cubren el local en vivo
             var totalCubiertoLocal = cubiertoEfectivo; 
 
-            var gananciaEfectivoLibre = Math.max(0, gananciaEfectivo - META_DIARIA); // Solo hay efectivo libre si supera los 40k
-            var gananciaTransferenciaLibre = Math.max(0, gananciaTransferencia); // Las transferencias quedan 100% libres
+            var gananciaEfectivoLibre = Math.max(0, gananciaEfectivo - META_DIARIA); 
+            var gananciaTransferenciaLibre = Math.max(0, gananciaTransferencia); 
             var totalGananciaReal = gananciaEfectivoLibre + gananciaTransferenciaLibre;
 
             var cajaUtilidadesBox = document.getElementById('cajaUtilidadesBox');
