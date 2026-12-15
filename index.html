@@ -538,6 +538,7 @@
         var miGrafica = null;
         var db = null;
         var ignoraProximoSyncNube = false;
+        var ultimoProductoAutocompletado = "";
 
         function parsearMontoCOP(val) {
             if (val === null || val === undefined || val === '') return 0;
@@ -574,12 +575,25 @@
                 var el = document.getElementById('nombre');
                 if (!el) return;
                 var textoTyped = el.value.trim();
+                
+                // Si el usuario borró el nombre, reiniciamos el rastreo de autocompletado
+                if (!textoTyped) {
+                    ultimoProductoAutocompletado = "";
+                    return;
+                }
+
+                // Evitar volver a sobrescribir si ya se autocompletó este producto (permite editar precio sin que se reinicie)
+                if (textoTyped.toLowerCase() === ultimoProductoAutocompletado.toLowerCase()) {
+                    return;
+                }
+
                 for (var key in catalogoProductos) {
                     if (key.toLowerCase() === textoTyped.toLowerCase()) {
                         var prod = catalogoProductos[key];
                         if (prod.costo !== undefined) document.getElementById('costo').value = prod.costo;
                         if (prod.precio !== undefined) document.getElementById('precio').value = prod.precio;
                         if (prod.categoria) document.getElementById('categoria').value = prod.categoria;
+                        ultimoProductoAutocompletado = textoTyped;
                         break;
                     }
                 }
@@ -676,6 +690,7 @@
                     }
                 }
 
+                // SIEMPRE ACTUALIZA EL CATÁLOGO CON EL ÚLTIMO PRECIO INGRESADO
                 if (!esAhorroTinto && !esAhorroSandwich && ventaObj.costoUnit > 0) {
                     guardarEnCatalogo(nombreBase, ventaObj.costoUnit, precioUnit, categoria);
                 }
@@ -692,6 +707,7 @@
         function editarVenta(index) {
             var item = ventasRegistradas[index];
             if (!item) return;
+            ultimoProductoAutocompletado = item.nombreBase;
             document.getElementById('nombre').value = item.nombreBase;
             document.getElementById('categoria').value = item.categoria;
             document.getElementById('costo').value = item.costoUnit;
@@ -966,31 +982,45 @@
         function guardarEnCatalogo(nombre, costo, precio, categoria) {
             if (!nombre || costo <= 0 || precio <= 0) return;
             if (!catalogoProductos) catalogoProductos = {};
-            catalogoProductos[nombre] = { costo: costo, precio: precio, categoria: categoria };
+            
+            var nombreLimpio = nombre.trim();
+            // Eliminar versión anterior si existe con distinta capitalización para evitar duplicados
+            for (var key in catalogoProductos) {
+                if (key.toLowerCase() === nombreLimpio.toLowerCase() && key !== nombreLimpio) {
+                    delete catalogoProductos[key];
+                }
+            }
+
+            catalogoProductos[nombreLimpio] = { costo: costo, precio: precio, categoria: categoria };
             actualizarDatalist();
-            sincronizarEstado();
         }
 
         function reconstruirCatalogoDesdeHistorial() {
             if (!catalogoProductos) catalogoProductos = {};
-            ventasRegistradas.forEach(function(item) {
-                if (item.nombreBase && item.costoUnit > 0 && item.precioUnit > 0 && !item.esAhorroTinto && !item.esAhorroSandwich) {
-                    catalogoProductos[item.nombreBase] = { costo: item.costoUnit, precio: item.precioUnit, categoria: item.categoria };
-                }
-            });
-            historialDias.forEach(function(dia) {
+            
+            // 1. Primero leemos del día MÁS ANTIGUO al MÁS RECIENTE para que los precios nuevos sobrescriban a los viejos
+            var historialCronologico = historialDias.slice().reverse();
+            historialCronologico.forEach(function(dia) {
                 if (dia.detalleVentas) {
                     dia.detalleVentas.forEach(function(item) {
                         if (item.nombreBase && item.costoUnit > 0 && item.precioUnit > 0 && !item.esAhorroTinto && !item.esAhorroSandwich) {
-                            catalogoProductos[item.nombreBase] = { costo: item.costoUnit, precio: item.precioUnit, categoria: item.categoria };
+                            guardarEnCatalogo(item.nombreBase, item.costoUnit, item.precioUnit, item.categoria);
                         }
                     });
+                }
+            });
+
+            // 2. Luego aplicamos las ventas de HOY en orden de registro, garantizando que el precio de hoy tenga la máxima prioridad
+            ventasRegistradas.forEach(function(item) {
+                if (item.nombreBase && item.costoUnit > 0 && item.precioUnit > 0 && !item.esAhorroTinto && !item.esAhorroSandwich) {
+                    guardarEnCatalogo(item.nombreBase, item.costoUnit, item.precioUnit, item.categoria);
                 }
             });
             actualizarDatalist();
         }
 
         function limpiarFormulario() {
+            ultimoProductoAutocompletado = "";
             document.getElementById('nombre').value = '';
             document.getElementById('costo').value = '';
             document.getElementById('precio').value = '';
@@ -1037,7 +1067,6 @@
                 var itemEfcCosto = 0, itemTrfCosto = 0;
                 var ganEfcItem = 0, ganTrfItem = 0;
 
-                // CÁLCULO DIRECTO POR MÉTODO DE PAGO
                 if (item.metodoPago === 'transferencia') {
                     itemTrfVenta = ingreso;
                     itemTrfCosto = costoTot;
